@@ -1,0 +1,216 @@
+import sqlite3
+import os
+from game_logic import Player, Faction
+
+# Define default database file path in the workspace
+DB_PATH = os.path.join(os.path.dirname(__file__), "game.db")
+
+def get_connection():
+    """
+    Returns a connection to the SQLite database.
+    Enables Row access to fetch column values by name.
+    """
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    """
+    Initializes the database by creating the factions and players tables if they do not exist.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        
+        # Enable foreign key constraints
+        cursor.execute("PRAGMA foreign_keys = ON;")
+        
+        # Factions table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS factions (
+                faction_name TEXT PRIMARY KEY,
+                faction_size INTEGER NOT NULL DEFAULT 1,
+                faction_bank INTEGER NOT NULL DEFAULT 0
+            );
+        """)
+        
+        # Players table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS players (
+                name TEXT PRIMARY KEY,
+                nation TEXT NOT NULL,
+                territory INTEGER NOT NULL DEFAULT 0,
+                points INTEGER NOT NULL DEFAULT 0,
+                bank INTEGER NOT NULL DEFAULT 0,
+                is_in_faction INTEGER NOT NULL DEFAULT 0,
+                faction_name TEXT,
+                FOREIGN KEY (faction_name) REFERENCES factions(faction_name) ON DELETE SET NULL
+            );
+        """)
+        conn.commit()
+
+def save_player(player):
+    """
+    Saves a Player object (or dictionary containing player data) to the players table.
+    """
+    if isinstance(player, Player):
+        name = player.name
+        nation = player.nation
+        territory = player.territory
+        points = player.points
+        bank = player.bank
+        is_in_faction = 1 if player.is_in_faction else 0
+        faction_name = getattr(player, 'faction_name', None)
+    elif isinstance(player, dict):
+        name = player.get('name')
+        nation = player.get('nation')
+        territory = player.get('territory', 0)
+        points = player.get('points', 0)
+        bank = player.get('bank', 0)
+        is_in_faction = 1 if player.get('is_in_faction') else 0
+        faction_name = player.get('faction_name')
+    else:
+        raise TypeError("player must be an instance of Player or a dictionary")
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT OR REPLACE INTO players (name, nation, territory, points, bank, is_in_faction, faction_name)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """, (name, nation, territory, points, bank, is_in_faction, faction_name))
+        conn.commit()
+
+def get_player(name):
+    """
+    Retrieves a Player object by name from the database.
+    Returns a Player instance or None if not found.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT name, nation, territory, points, bank, is_in_faction, faction_name 
+            FROM players 
+            WHERE name = ?
+        """, (name,))
+        row = cursor.fetchone()
+        if row:
+            player = Player(
+                name=row['name'],
+                nation=row['nation'],
+                territory=row['territory'],
+                points=row['points'],
+                bank=row['bank'],
+                is_in_faction=bool(row['is_in_faction'])
+            )
+            # Attach the faction name attribute to the Player instance
+            if row['faction_name']:
+                player.faction_name = row['faction_name']
+            return player
+        return None
+
+def delete_player(name):
+    """
+    Deletes a player by name from the database.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM players WHERE name = ?", (name,))
+        conn.commit()
+
+def save_faction(faction):
+    """
+    Saves a Faction object (or dictionary containing faction data) to the factions table.
+    """
+    if isinstance(faction, Faction):
+        faction_name = faction.faction_name
+        faction_size = faction.faction_size
+        faction_bank = faction.faction_bank
+    elif isinstance(faction, dict):
+        faction_name = faction.get('faction_name')
+        faction_size = faction.get('faction_size', 1)
+        faction_bank = faction.get('faction_bank', 0)
+    else:
+        raise TypeError("faction must be an instance of Faction or a dictionary")
+
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            INSERT OR REPLACE INTO factions (faction_name, faction_size, faction_bank)
+            VALUES (?, ?, ?)
+        """, (faction_name, faction_size, faction_bank))
+        conn.commit()
+
+def get_faction(faction_name):
+    """
+    Retrieves a Faction object by name from the database.
+    Returns a Faction instance or None if not found.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT faction_name, faction_size, faction_bank 
+            FROM factions 
+            WHERE faction_name = ?
+        """, (faction_name,))
+        row = cursor.fetchone()
+        if row:
+            return Faction(
+                faction_size=row['faction_size'],
+                faction_name=row['faction_name'],
+                faction_bank=row['faction_bank']
+            )
+        return None
+
+def delete_faction(faction_name):
+    """
+    Deletes a faction by name from the database.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM factions WHERE faction_name = ?", (faction_name,))
+        conn.commit()
+
+def list_players():
+    """
+    Retrieves all players from the database and returns them as a list of Player objects.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT name, nation, territory, points, bank, is_in_faction, faction_name FROM players")
+        rows = cursor.fetchall()
+        players = []
+        for row in rows:
+            player = Player(
+                name=row['name'],
+                nation=row['nation'],
+                territory=row['territory'],
+                points=row['points'],
+                bank=row['bank'],
+                is_in_faction=bool(row['is_in_faction'])
+            )
+            if row['faction_name']:
+                player.faction_name = row['faction_name']
+            players.append(player)
+        return players
+
+def list_factions():
+    """
+    Retrieves all factions from the database and returns them as a list of Faction objects.
+    """
+    with get_connection() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT faction_name, faction_size, faction_bank FROM factions")
+        rows = cursor.fetchall()
+        factions = []
+        for row in rows:
+            factions.append(Faction(
+                faction_size=row['faction_size'],
+                faction_name=row['faction_name'],
+                faction_bank=row['faction_bank']
+            ))
+        return factions
+
+# Initialize the database immediately when the module is run directly
+if __name__ == "__main__":
+    print("Initializing database...")
+    init_db()
+    print("Database initialized successfully at:", DB_PATH)
