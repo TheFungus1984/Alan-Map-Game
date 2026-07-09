@@ -6,6 +6,12 @@ from discord.ext import commands
 from discord import app_commands
 from dotenv import load_dotenv, find_dotenv
 
+import io
+import contextlib
+import game_logic
+from game_logic import Player, Faction
+import db
+
 # Configure logging to see gateway and command events in the console
 logging.basicConfig(
     level=logging.INFO,
@@ -35,6 +41,8 @@ class DiscordBot(commands.Bot):
         This hook is called after the bot is logged in but before it connects to the gateway.
         It is the ideal place to register and sync application commands.
         """
+        logger.info("Setting up database...")
+        db.init_db()
         logger.info("Setting up bot hooks...")
         
         # Sync the command tree globally. 
@@ -87,6 +95,354 @@ async def echo(interaction: discord.Interaction, message: str, ephemeral: bool =
     # Responding to the interaction. 
     # ephemeral=True makes the message visible only to the user who ran the command.
     await interaction.response.send_message(message, ephemeral=ephemeral)
+
+# --- Player & Faction Methods Slash Commands ---
+
+async def send_response(interaction: discord.Interaction, output: str, fallback_message: str):
+    msg = output.strip() if output.strip() else fallback_message
+    if len(msg) > 2000:
+        msg = msg[:1997] + "..."
+    if not interaction.response.is_done():
+        await interaction.response.send_message(msg)
+    else:
+        await interaction.followup.send(msg)
+
+@bot.tree.command(
+    name="player_init",
+    description="Initialize a new Player instance."
+)
+@app_commands.describe(
+    nation="The nation name for the player",
+    territory="Initial territory amount",
+    points="Initial points amount",
+    bank="Initial bank amount",
+    is_in_faction="Whether the player starts in a faction",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def player_init(
+    interaction: discord.Interaction,
+    nation: str,
+    territory: int = 0,
+    points: int = 0,
+    bank: int = 0,
+    is_in_faction: bool = False,
+    name: str = None
+):
+    if name is None:
+        name = interaction.user.name
+    
+    # Check if player already exists
+    existing = db.get_player(name)
+    if existing:
+        await interaction.response.send_message(f"Player '{name}' already exists!", ephemeral=True)
+        return
+        
+    player = Player(
+        name=name,
+        nation=nation,
+        territory=territory,
+        points=points,
+        bank=bank,
+        is_in_faction=is_in_faction
+    )
+    db.save_player(player)
+    await interaction.response.send_message(f"Player '{name}' initialized successfully with nation '{nation}'!")
+
+@bot.tree.command(
+    name="point_roll",
+    description="Roll for points."
+)
+@app_commands.describe(
+    name="Name of the player (defaults to your Discord name)"
+)
+async def point_roll(interaction: discord.Interaction, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.point_roll(name)
+    output = f.getvalue()
+    
+    db.save_player(player)
+    await send_response(interaction, output, "Rolled for points.")
+
+@bot.tree.command(
+    name="bank_points",
+    description="Deposit points into the bank."
+)
+@app_commands.describe(
+    banked_points="Amount of points to deposit",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def bank_points(interaction: discord.Interaction, banked_points: int, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.bank_points(name, banked_points)
+    output = f.getvalue()
+    
+    db.save_player(player)
+    await send_response(interaction, output, f"Deposited {banked_points} points.")
+
+@bot.tree.command(
+    name="withdraw_points",
+    description="Withdraw points from the bank."
+)
+@app_commands.describe(
+    withdraw_amount="Amount of points to withdraw",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def withdraw_points(interaction: discord.Interaction, withdraw_amount: int, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.withdraw_points(name, withdraw_amount)
+    output = f.getvalue()
+    
+    db.save_player(player)
+    await send_response(interaction, output, f"Withdrew {withdraw_amount} points.")
+
+@bot.tree.command(
+    name="info",
+    description="Get information about a player."
+)
+@app_commands.describe(
+    name="Name of the player (defaults to your Discord name)"
+)
+async def info(interaction: discord.Interaction, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.info(name)
+    output = f.getvalue()
+    
+    await send_response(interaction, output, f"Player {name} info.")
+
+@bot.tree.command(
+    name="add_territory",
+    description="Add new territory using points."
+)
+@app_commands.describe(
+    new_territory="Amount of territory to buy",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def add_territory(interaction: discord.Interaction, new_territory: int, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.add_territory(name, new_territory)
+    output = f.getvalue()
+    
+    db.save_player(player)
+    await send_response(interaction, output, f"Added {new_territory} territory.")
+
+@bot.tree.command(
+    name="attack_territory",
+    description="Attack another player's territory."
+)
+@app_commands.describe(
+    target_player_name="Name of the player to attack",
+    new_territory="Amount of territory to conquer",
+    name="Name of the attacking player (defaults to your Discord name)"
+)
+async def attack_territory(
+    interaction: discord.Interaction,
+    target_player_name: str,
+    new_territory: int,
+    name: str = None
+):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    target = db.get_player(target_player_name)
+    if not target:
+        await interaction.response.send_message(f"Target player '{target_player_name}' not found.", ephemeral=True)
+        return
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.attack_territory(name, target, new_territory)
+    output = f.getvalue()
+    
+    db.save_player(player)
+    db.save_player(target)
+    await send_response(interaction, output, "Attack completed.")
+
+@bot.tree.command(
+    name="create_faction",
+    description="Create a new faction."
+)
+@app_commands.describe(
+    faction_name="Name of the faction to establish",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def create_faction(interaction: discord.Interaction, faction_name: str, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    # Clear and sync global Factions from DB
+    game_logic.Factions.clear()
+    for f_obj in db.list_factions():
+        game_logic.Factions[f_obj.faction_name] = vars(f_obj)
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.create_faction(name, faction_name)
+    output = f.getvalue()
+    
+    # Sync back the faction first to satisfy foreign key constraints
+    faction_data = game_logic.Factions.get(faction_name)
+    if faction_data:
+        db.save_faction(faction_data)
+
+    db.save_player(player)
+        
+    await send_response(interaction, output, f"Created faction {faction_name}.")
+
+@bot.tree.command(
+    name="join_faction",
+    description="Join an existing faction or create it if it doesn't exist."
+)
+@app_commands.describe(
+    faction_name="Name of the faction to join",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def join_faction(interaction: discord.Interaction, faction_name: str, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    # Sync global Factions from DB
+    game_logic.Factions.clear()
+    for f_obj in db.list_factions():
+        game_logic.Factions[f_obj.faction_name] = vars(f_obj)
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.join_faction(name, faction_name)
+    output = f.getvalue()
+    
+    # Sync back the faction first to satisfy foreign key constraints
+    faction_data = game_logic.Factions.get(faction_name)
+    if faction_data:
+        db.save_faction(faction_data)
+
+    db.save_player(player)
+        
+    await send_response(interaction, output, f"Joined faction {faction_name}.")
+
+@bot.tree.command(
+    name="leave_faction",
+    description="Leave a faction."
+)
+@app_commands.describe(
+    faction_name="Name of the faction to leave",
+    name="Name of the player (defaults to your Discord name)"
+)
+async def leave_faction(interaction: discord.Interaction, faction_name: str, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        await interaction.response.send_message(f"Player '{name}' not found. Initialize first with `/player_init`.", ephemeral=True)
+        return
+        
+    # Sync global Factions from DB
+    game_logic.Factions.clear()
+    for f_obj in db.list_factions():
+        game_logic.Factions[f_obj.faction_name] = vars(f_obj)
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.leave_faction(name, faction_name)
+    output = f.getvalue()
+    
+    # Sync back the faction first to satisfy foreign key constraints
+    faction_data = game_logic.Factions.get(faction_name)
+    if faction_data:
+        db.save_faction(faction_data)
+
+    db.save_player(player)
+        
+    await send_response(interaction, output, f"Left faction {faction_name}.")
+
+@bot.tree.command(
+    name="faction_init",
+    description="Initialize a new Faction instance."
+)
+@app_commands.describe(
+    faction_name="The name of the faction",
+    faction_size="Initial size of the faction",
+    faction_bank="Initial bank balance of the faction"
+)
+async def faction_init(
+    interaction: discord.Interaction,
+    faction_name: str,
+    faction_size: int = 1,
+    faction_bank: int = 0
+):
+    # Check if faction already exists
+    existing = db.get_faction(faction_name)
+    if existing:
+        await interaction.response.send_message(f"Faction '{faction_name}' already exists!", ephemeral=True)
+        return
+        
+    faction = Faction(
+        faction_size=faction_size,
+        faction_name=faction_name,
+        faction_bank=faction_bank
+    )
+    db.save_faction(faction)
+    await interaction.response.send_message(f"Faction '{faction_name}' initialized successfully!")
 
 # --- Error Handling ---
 
