@@ -1,11 +1,14 @@
+import asyncio
 import os
 import logging
 import random
+import zoneinfo
 import discord
 from discord.ext import commands
 from discord import app_commands
 from dotenv import load_dotenv, find_dotenv
-
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo  # Python 3.9+
 import io
 import contextlib
 import game_logic
@@ -466,6 +469,25 @@ async def help_command(interaction: discord.Interaction, name: str = None):
     output = f.getvalue()
     
     await send_response(interaction, output, "Help info.")
+EST = zoneinfo.ZoneInfo("America/New_York")
+async def day_tasks():
+    for player in db.list_players():
+        player.has_rolled = False
+        db.save_player(player)
+    db.increment_days()
+
+async def run_at_5pm():
+    while True:
+        now = datetime.now(EST)
+        target_time = now.replace(hour=17, minute=0, second=0, microsecond=0)
+        if now >= target_time:
+            target_time += timedelta(days=1)
+        wait_seconds = (target_time - now).total_seconds()
+        await asyncio.sleep(wait_seconds)
+        await db.track_days()
+        await day_tasks()
+        
+        
 
 
 # --- Error Handling ---

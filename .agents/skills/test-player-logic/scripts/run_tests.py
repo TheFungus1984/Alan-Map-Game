@@ -77,12 +77,29 @@ class TestPlayerLogic(unittest.TestCase):
         self.assertEqual(self.player1.points, 200)  # points unchanged
 
     def test_info(self):
-        """Test that info method executes without crashing."""
-        # Simply invoking info to ensure no exceptions are raised
-        try:
+        """Test that info method executes correctly and shows faction info."""
+        import io
+        import contextlib
+        
+        # Test when not in faction
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
             self.player1.info("Alice")
-        except Exception as e:
-            self.fail(f"info() raised an exception: {e}")
+        output = f.getvalue()
+        self.assertIn("Nation: Camelot", output)
+        self.assertIn("Territory: 50", output)
+        self.assertIn("Points: 100", output)
+        self.assertIn("Bank: 500", output)
+        self.assertIn("Faction: None", output)
+
+        # Test when in faction
+        self.player1.is_in_faction = True
+        self.player1.faction_name = "Knights"
+        f = io.StringIO()
+        with contextlib.redirect_stdout(f):
+            self.player1.info("Alice")
+        output = f.getvalue()
+        self.assertIn("Faction: Knights", output)
 
     def test_add_territory(self):
         """Test claiming new territory successfully and failing due to insufficient points."""

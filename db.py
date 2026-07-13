@@ -234,6 +234,45 @@ def list_factions():
         return factions
     finally:
         conn.close()
+def track_days():
+    """
+    Tracks the number of days that have passed since the game started.
+    This function can be expanded to include more complex day tracking logic.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS game_days (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day_count INTEGER NOT NULL DEFAULT 0
+            );
+        """)
+        conn.commit()
+
+        # Check if there's already a record for the day count
+        cursor.execute("SELECT day_count FROM game_days WHERE id = 1")
+        row = cursor.fetchone()
+        if row is None:
+            # If no record exists, insert the initial day count
+            cursor.execute("INSERT INTO game_days (day_count) VALUES (0)")
+            conn.commit()
+            return 0
+        else:
+            return row['day_count']
+    finally:
+        conn.close()
+def increment_days():
+    """
+    Increments the day count in the database by 1.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("UPDATE game_days SET day_count = day_count + 1 WHERE id = 1")
+        conn.commit()
+    finally:
+        conn.close()
 
 # Initialize the database immediately when the module is run directly
 if __name__ == "__main__":

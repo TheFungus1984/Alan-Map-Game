@@ -116,6 +116,7 @@ class TestBotCommands(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p_withdrawn.bank, 60)
 
     async def test_info_command(self):
+        # 1. Test when player is not in a faction
         p = game_logic.Player("TestPlayer", "Atlantis", 10, 100, 50, False)
         db.save_player(p)
 
@@ -124,6 +125,22 @@ class TestBotCommands(unittest.IsolatedAsyncioTestCase):
         sent_msg = self.interaction.response.send_message.call_args[0][0]
         self.assertIn("Nation: Atlantis", sent_msg)
         self.assertIn("Territory: 10", sent_msg)
+        self.assertIn("Faction: None", sent_msg)
+
+        # 2. Test when player is in a faction
+        self.interaction.response.send_message.reset_mock()
+        # Save the faction first to satisfy the foreign key constraint
+        faction = game_logic.Faction(faction_size=1, faction_name="Alliance", faction_bank=0)
+        db.save_faction(faction)
+
+        p.is_in_faction = True
+        p.faction_name = "Alliance"
+        db.save_player(p)
+
+        await bot.info.callback(self.interaction)
+        self.interaction.response.send_message.assert_called_once()
+        sent_msg = self.interaction.response.send_message.call_args[0][0]
+        self.assertIn("Faction: Alliance", sent_msg)
 
     async def test_add_territory_command(self):
         p = game_logic.Player("TestPlayer", "Atlantis", 10, 100, 50, False)

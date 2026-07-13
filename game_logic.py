@@ -1,6 +1,9 @@
 import random
+from datetime import datetime
 Players = {}
 Factions = {}
+day_start = datetime.time() 
+    
 class Player:
     def __init__(self, name, nation, territory, points, bank, is_in_faction, has_rolled = False):
         self.name = name
@@ -68,6 +71,8 @@ class Player:
         print("Territory: "+str(self.territory))
         print("Points: "+str(self.points))
         print("Bank: "+str(self.bank))
+        faction = self.faction_name if (self.is_in_faction and self.faction_name) else "None"
+        print("Faction: "+str(faction))
     def add_territory(self, name, new_territory):
         if new_territory <= 0:
             print("invalid territory amount")
