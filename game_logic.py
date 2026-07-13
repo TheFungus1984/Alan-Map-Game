@@ -2,7 +2,7 @@ import random
 Players = {}
 Factions = {}
 class Player:
-    def __init__(self, name, nation, territory, points, bank, is_in_faction):
+    def __init__(self, name, nation, territory, points, bank, is_in_faction, has_rolled = False):
         self.name = name
         self.nation = nation
         self.territory = territory
@@ -10,8 +10,13 @@ class Player:
         self.bank = bank
         self.is_in_faction = is_in_faction
         self.faction_name = None
+        self.has_rolled = has_rolled
         Players[self.name] = vars(self)
     def point_roll(self, name):
+        if self.has_rolled == True:
+            print("You have already rolled!")
+            return
+        self.has_rolled = True
         # function for rolling 
         roll = random.randint(1, 10000)
         repeating_digits = 0
@@ -124,6 +129,18 @@ class Player:
                 print("Not in this faction!")
         else:
             print("Not in faction!")
+    def help(self):
+        print("Commands:")
+        print("roll - Roll for points")
+        print("bank <amount> - Bank points")
+        print("withdraw <amount> - Withdraw points from bank")
+        print("info - Show player info")
+        print("claim <amount> - Claim new territory")
+        print("attack <target_player> <amount> - Attack another player's territory")
+        print("create_faction <faction_name> - Create a new faction")
+        print("join_faction <faction_name> - Join an existing faction")
+        print("leave_faction <faction_name> - Leave your current faction")
+    
     
 
 class Faction:

@@ -183,5 +183,13 @@ class TestBotCommands(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(p_joined.is_in_faction)
         self.assertEqual(p_joined.faction_name, "Alliance")
 
+    async def test_help_command(self):
+        # Run help command for a player that does not exist in DB
+        await bot.help_command.callback(self.interaction)
+        self.interaction.response.send_message.assert_called_once()
+        sent_msg = self.interaction.response.send_message.call_args[0][0]
+        self.assertIn("Commands:", sent_msg)
+        self.assertIn("roll - Roll for points", sent_msg)
+
 if __name__ == "__main__":
     unittest.main()

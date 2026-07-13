@@ -444,6 +444,30 @@ async def faction_init(
     db.save_faction(faction)
     await interaction.response.send_message(f"Faction '{faction_name}' initialized successfully!")
 
+@bot.tree.command(
+    name="help",
+    description="Show help information about the game commands."
+)
+@app_commands.describe(
+    name="Name of the player (defaults to your Discord name)"
+)
+async def help_command(interaction: discord.Interaction, name: str = None):
+    if name is None:
+        name = interaction.user.name
+        
+    player = db.get_player(name)
+    if not player:
+        # Create a temporary player just to call the help method (do not save to DB)
+        player = Player(name=name, nation="Help", territory=0, points=0, bank=0, is_in_faction=False)
+        
+    f = io.StringIO()
+    with contextlib.redirect_stdout(f):
+        player.help()
+    output = f.getvalue()
+    
+    await send_response(interaction, output, "Help info.")
+
+
 # --- Error Handling ---
 
 @bot.tree.error
