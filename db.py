@@ -18,7 +18,7 @@ def get_connection():
 
 def init_db():
     """
-    Initializes the database by creating the factions and players tables if they do not exist.
+    Initializes the database by creating the factions, players, and game_days tables if they do not exist.
     """
     conn = get_connection()
     try:
@@ -43,9 +43,24 @@ def init_db():
                 bank INTEGER NOT NULL DEFAULT 0,
                 is_in_faction INTEGER NOT NULL DEFAULT 0,
                 faction_name TEXT,
+                has_rolled INTEGER NOT NULL DEFAULT 0,
                 FOREIGN KEY (faction_name) REFERENCES factions(faction_name) ON DELETE SET NULL
             );
         """)
+        
+        # Game days table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS game_days (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                day_count INTEGER NOT NULL DEFAULT 0
+            );
+        """)
+
+        # Ensure initial row for day_count exists
+        cursor.execute("SELECT day_count FROM game_days WHERE id = 1")
+        if cursor.fetchone() is None:
+            cursor.execute("INSERT INTO game_days (id, day_count) VALUES (1, 0)")
+            
         conn.commit()
     finally:
         conn.close()
@@ -62,6 +77,7 @@ def save_player(player):
         bank = player.bank
         is_in_faction = 1 if player.is_in_faction else 0
         faction_name = getattr(player, 'faction_name', None)
+        has_rolled = 1 if getattr(player, 'has_rolled', False) else 0
     elif isinstance(player, dict):
         name = player.get('name')
         nation = player.get('nation')
@@ -70,6 +86,7 @@ def save_player(player):
         bank = player.get('bank', 0)
         is_in_faction = 1 if player.get('is_in_faction') else 0
         faction_name = player.get('faction_name')
+        has_rolled = 1 if player.get('has_rolled', False) else 0
     else:
         raise TypeError("player must be an instance of Player or a dictionary")
 
@@ -77,9 +94,9 @@ def save_player(player):
     try:
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT OR REPLACE INTO players (name, nation, territory, points, bank, is_in_faction, faction_name)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """, (name, nation, territory, points, bank, is_in_faction, faction_name))
+            INSERT OR REPLACE INTO players (name, nation, territory, points, bank, is_in_faction, faction_name, has_rolled)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """, (name, nation, territory, points, bank, is_in_faction, faction_name, has_rolled))
         conn.commit()
     finally:
         conn.close()
@@ -93,7 +110,7 @@ def get_player(name):
     try:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT name, nation, territory, points, bank, is_in_faction, faction_name 
+            SELECT name, nation, territory, points, bank, is_in_faction, faction_name, has_rolled 
             FROM players 
             WHERE name = ?
         """, (name,))
@@ -105,7 +122,8 @@ def get_player(name):
                 territory=row['territory'],
                 points=row['points'],
                 bank=row['bank'],
-                is_in_faction=bool(row['is_in_faction'])
+                is_in_faction=bool(row['is_in_faction']),
+                has_rolled=bool(row['has_rolled'])
             )
             # Attach the faction name attribute to the Player instance
             if row['faction_name']:
@@ -196,7 +214,7 @@ def list_players():
     conn = get_connection()
     try:
         cursor = conn.cursor()
-        cursor.execute("SELECT name, nation, territory, points, bank, is_in_faction, faction_name FROM players")
+        cursor.execute("SELECT name, nation, territory, points, bank, is_in_faction, faction_name, has_rolled FROM players")
         rows = cursor.fetchall()
         players = []
         for row in rows:
@@ -206,7 +224,8 @@ def list_players():
                 territory=row['territory'],
                 points=row['points'],
                 bank=row['bank'],
-                is_in_faction=bool(row['is_in_faction'])
+                is_in_faction=bool(row['is_in_faction']),
+                has_rolled=bool(row['has_rolled'])
             )
             if row['faction_name']:
                 player.faction_name = row['faction_name']
@@ -234,6 +253,7 @@ def list_factions():
         return factions
     finally:
         conn.close()
+
 def track_days():
     """
     Tracks the number of days that have passed since the game started.
@@ -248,24 +268,22 @@ def track_days():
                 day_count INTEGER NOT NULL DEFAULT 0
             );
         """)
-        conn.commit()
-
-        # Check if there's already a record for the day count
         cursor.execute("SELECT day_count FROM game_days WHERE id = 1")
         row = cursor.fetchone()
         if row is None:
-            # If no record exists, insert the initial day count
-            cursor.execute("INSERT INTO game_days (day_count) VALUES (0)")
+            cursor.execute("INSERT INTO game_days (id, day_count) VALUES (1, 0)")
             conn.commit()
             return 0
         else:
             return row['day_count']
     finally:
         conn.close()
+
 def increment_days():
     """
     Increments the day count in the database by 1.
     """
+    track_days() # Ensure game_days table and row 1 exist
     conn = get_connection()
     try:
         cursor = conn.cursor()

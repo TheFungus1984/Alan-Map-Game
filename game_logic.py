@@ -2,7 +2,6 @@ import random
 from datetime import datetime
 Players = {}
 Factions = {}
-day_start = datetime.time() 
     
 class Player:
     def __init__(self, name, nation, territory, points, bank, is_in_faction, has_rolled = False):

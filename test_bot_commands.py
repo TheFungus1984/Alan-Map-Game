@@ -208,5 +208,37 @@ class TestBotCommands(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Commands:", sent_msg)
         self.assertIn("roll - Roll for points", sent_msg)
 
+    async def test_day_tasks_and_roll_limit(self):
+        # Create player
+        p = game_logic.Player("TestPlayer", "Atlantis", 10, 100, 50, False)
+        db.save_player(p)
+        self.assertFalse(db.get_player("TestPlayer").has_rolled)
+
+        # 1. First roll succeeds
+        await bot.point_roll.callback(self.interaction)
+        p_after = db.get_player("TestPlayer")
+        self.assertTrue(p_after.has_rolled)
+
+        # 2. Second roll on same day is blocked
+        self.interaction.response.send_message.reset_mock()
+        await bot.point_roll.callback(self.interaction)
+        sent_msg = self.interaction.response.send_message.call_args[0][0]
+        self.assertIn("You have already rolled!", sent_msg)
+
+        # 3. Trigger day_tasks
+        initial_days = db.track_days()
+        await bot.day_tasks()
+
+        # 4. Verify day count incremented and has_rolled reset to False
+        self.assertEqual(db.track_days(), initial_days + 1)
+        self.assertFalse(db.get_player("TestPlayer").has_rolled)
+
+        # 5. Third roll on new day succeeds again
+        self.interaction.response.send_message.reset_mock()
+        await bot.point_roll.callback(self.interaction)
+        sent_msg = self.interaction.response.send_message.call_args[0][0]
+        self.assertIn("Your roll was:", sent_msg)
+        self.assertTrue(db.get_player("TestPlayer").has_rolled)
+
 if __name__ == "__main__":
     unittest.main()

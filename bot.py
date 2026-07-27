@@ -63,8 +63,11 @@ class DiscordBot(commands.Bot):
         """
         logger.info(f"Logged in as {self.user} (ID: {self.user.id})")
         logger.info("------ Bot is ready! ------")
+        if not hasattr(self, 'day_task') or self.day_task.done():
+            self.day_task = asyncio.create_task(run_at_5pm())
+            logger.info("Started 5 PM EST daily task background loop.")
 
-    
+
 # Instantiate the bot
 bot = DiscordBot()
 
@@ -80,6 +83,14 @@ async def ping(interaction: discord.Interaction):
     """
     latency = round(bot.latency * 1000) # bot.latency is in seconds
     await interaction.response.send_message(f"🏓 Pong! Latency: {latency}ms")
+
+@bot.tree.command(
+    name="game_day",
+    description="Check the current game day count."
+)
+async def game_day(interaction: discord.Interaction):
+    days = db.track_days()
+    await interaction.response.send_message(f"📅 Current game day: Day {days}")
 
 @bot.tree.command(
     name="echo",
@@ -484,7 +495,7 @@ async def run_at_5pm():
             target_time += timedelta(days=1)
         wait_seconds = (target_time - now).total_seconds()
         await asyncio.sleep(wait_seconds)
-        await db.track_days()
+        db.track_days()
         await day_tasks()
         
         
