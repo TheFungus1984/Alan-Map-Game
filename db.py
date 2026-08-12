@@ -48,6 +48,12 @@ def init_db():
             );
         """)
         
+        # Check if migration is needed for existing databases created before has_rolled was added
+        cursor.execute("PRAGMA table_info(players);")
+        columns = [row['name'] for row in cursor.fetchall()]
+        if 'has_rolled' not in columns:
+            cursor.execute("ALTER TABLE players ADD COLUMN has_rolled INTEGER NOT NULL DEFAULT 0;")
+
         # Game days table
         cursor.execute("""
             CREATE TABLE IF NOT EXISTS game_days (

@@ -52,8 +52,21 @@ class TestBotCommands(unittest.IsolatedAsyncioTestCase):
         self.interaction.response.send_message = AsyncMock()
         self.interaction.followup = AsyncMock()
 
-    def tearDown(self):
-        pass
+    async def test_ping_command(self):
+        from unittest.mock import patch, PropertyMock
+        with patch('bot.DiscordBot.latency', new_callable=PropertyMock) as mock_lat:
+            mock_lat.return_value = 0.042
+            await bot.ping.callback(self.interaction)
+            self.interaction.response.send_message.assert_called_once_with("🏓 Pong! Latency: 42ms")
+
+    async def test_game_day_command(self):
+        current_day = db.track_days()
+        await bot.game_day.callback(self.interaction)
+        self.interaction.response.send_message.assert_called_once_with(f"📅 Current game day: Day {current_day}")
+
+    async def test_echo_command(self):
+        await bot.echo.callback(self.interaction, message="Hello World", ephemeral=True)
+        self.interaction.response.send_message.assert_called_once_with("Hello World", ephemeral=True)
 
     async def test_player_init_command(self):
         # Run player_init command

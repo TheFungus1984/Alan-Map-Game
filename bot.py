@@ -480,7 +480,14 @@ async def help_command(interaction: discord.Interaction, name: str = None):
     output = f.getvalue()
     
     await send_response(interaction, output, "Help info.")
-EST = zoneinfo.ZoneInfo("America/New_York")
+
+try:
+    EST = zoneinfo.ZoneInfo("America/New_York")
+except zoneinfo.ZoneInfoNotFoundError:
+    # Fallback for Windows environments missing the 'tzdata' package
+    from datetime import timezone
+    EST = timezone(timedelta(hours=-5))
+
 async def day_tasks():
     for player in db.list_players():
         player.has_rolled = False
